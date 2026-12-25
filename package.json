@@ -1,0 +1,37 @@
+{
+  "name": "postgres-learning-studio",
+  "version": "2.0.0-dev",
+  "description": "Learn how PostgreSQL works by watching it: schema diagrams, MVCC, plans, a pgbench-like benchmark and pg_stat insights. Deployed with Snowflake App Runtime.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "postbuild": "node scripts/prepare-standalone.mjs",
+    "lessons:check": "node scripts/check-lessons.mjs",
+    "start": "node .next/standalone/server.js",
+    "typecheck": "tsc --noEmit",
+    "db:local": "docker compose -f docker/compose.yml up -d --build",
+    "db:setup": "node scripts/setup-db.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "next": "^16.4.3",
+    "pg": "^8.23.1",
+    "pg-cursor": "^2.22.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "@types/pg-cursor": "^2.7.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

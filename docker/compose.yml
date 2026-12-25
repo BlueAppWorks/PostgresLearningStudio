@@ -1,0 +1,23 @@
+# Local PostgreSQL 17 for development: npm run db:local, then npm run db:setup
+services:
+  pg:
+    build: .
+    container_name: pls-dev-pg
+    environment:
+      POSTGRES_PASSWORD: postgres_local
+    ports:
+      - "${PLS_PG_PORT:-55432}:5432"   # PLS_PG_PORT when Windows reserves 55432 (netsh int ipv4 show excludedportrange)
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements,pg_hint_plan
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - track_io_timing=on
+      - -c
+      - checkpoint_timeout=2min
+    volumes:
+      - pls-dev-data:/var/lib/postgresql/data
+volumes:
+  pls-dev-data:

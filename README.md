@@ -1,55 +1,60 @@
 # Postgres Learning Studio
 
-An interactive learning and benchmarking platform for PostgreSQL, delivered as a Snowflake Native App on SPCS (Snowflake Container Services).
+Learn how PostgreSQL works by watching it. A browser-based studio with a SQL editor, lessons, a pgbench-like benchmark and a DBA Lab, running on **Snowflake App Runtime** (Next.js) against **Snowflake Postgres**.
 
-## What is this app?
+> This is version 2, a rebuild of the original SPCS + Flask Native App. The v1 source is still in this repository's history.
 
-Postgres Learning Studio is designed for anyone learning PostgreSQL — from SQL beginners to database administrators exploring advanced extensions. It provides a browser-based environment where you can execute SQL, run benchmarks, and experience PostgreSQL's powerful features hands-on, without installing anything locally.
+## Features
 
-This app also serves as a **reference implementation** for building business applications on Snowflake Postgres as a Snowflake Native App. The entire source code — including Snowflake Postgres connectivity, SPCS container deployment, and the setup wizard — is publicly available on GitHub as a reference for building your own applications.
+- **SQL Editor** — psql-style results stacked per statement, `Ctrl+Enter` runs the statement under the cursor, transactions that span runs (`BEGIN` … `COMMIT`), and a set of psql meta-commands (`\d`, `\dt`, `\x`, …). On the left: an object tree (database → schemas → tables), a per-schema ER diagram you can rearrange by dragging, and a table preview (first rows / column definitions). Statements are animated on the diagram and the tables; turn that off to use it as a plain editor.
+- **Lessons** — Markdown files under `lessons/<pack>/`. Drop a folder in and deploy, and it shows up in the menu. See [docs/lessons.md](docs/lessons.md).
+- **Benchmark Studio** — a pgbench-like engine inside the app (not pgbench itself). Built-in TPC-B-like scripts plus your own, mixed by weight. Compare up to four runs: TPS per second, latency distribution and cumulative curve, p95 and standard deviation, and jitter around checkpoints. Extra targets are registered by an administrator ([docs/bench-targets.md](docs/bench-targets.md)).
+- **DBA Lab** — teaching material, not live monitoring. Each scenario creates a common problem on purpose (row-lock pile-up, VACUUM blocked by an old snapshot, cache misses, sorts spilling to disk, a missing index, frequent checkpoints), records the statistics views every 10 s for five minutes, and lets you replay the timeline with wait events, sessions and "what this column means" notes, followed by a short quiz.
 
-## Key Features
+Each learner gets a dedicated role and schema, and learner SQL runs only there.
 
-### Learning Content
+## Run locally
 
-- **SQL Basics**: SELECT, JOIN, aggregation, subqueries, DML, DDL, views — with pre-loaded sample data based on the OSS-DB Standard Textbook (LPI-Japan)
-- **OLTP Database**: Execution plans (EXPLAIN), index tuning, transactions (BEGIN/COMMIT/ROLLBACK), MVCC observation, lock monitoring
-- **PostgreSQL Internals**: VACUUM, ANALYZE, system catalogs, date/time functions, type casting, configuration parameters, table bloat detection
-- **Transaction Mode**: Toggle Auto Commit off to experience BEGIN/COMMIT/ROLLBACK interactively
-- **SQL Editor**: All learning content runs in the built-in SQL Client — a general-purpose SQL editor where you can also write and execute any SQL freely
+Requires Node.js 22+ and Docker.
 
-### Benchmark
+```sh
+cp .env.example .env.local
+npm install
+npm run db:local      # PostgreSQL in Docker on port 55432 (set PLS_PG_PORT to change the host port)
+npm run db:setup      # database pls, role pls_app, metadata schema
+npm run dev           # http://localhost:3000
+```
 
-- **pgbench Integration**: Run standard TPC-B Like, Simple Update, and Select Only workloads with configurable clients, threads, and duration
-- **Workload Mixing**: Combine built-in workloads with custom ratios using pgbench's `-b script@weight` syntax
-- **Custom Scenarios**: Register your own write/read transaction scripts and run them as benchmark scenarios with `-f script@weight`
-- **Multi-Target Comparison**: Connect to multiple PostgreSQL instances (Snowflake Postgres, Amazon RDS, AlloyDB, self-hosted) and compare performance side-by-side with charts
-- **Real-Time Monitoring**: Collect pg_stat_activity and pg_stat_database snapshots during benchmark runs
+On Windows, if the port is reserved (`netsh interface ipv4 show excludedportrange protocol=tcp`), use another host port, for example `PLS_PG_PORT=54432` for `db:local` and `PGPORT=54432` for the other commands.
 
-### Advanced Extensions
+## Deploy to Snowflake App Runtime
 
-- **PostGIS**: Store coordinates, calculate distances, check polygon containment — with map visualization
-- **pgvector**: Semantic search with vector embeddings — vectorize text and find similar documents
-- **pg_hint_plan**: Control query planner behavior with SQL comment hints (requires external PostgreSQL — not yet available on Snowflake Postgres)
+Requires Snowflake CLI 3.26+.
 
-### pg_lake (Iceberg & Data Lake)
+1. One-time setup (network rules, secrets, EAI, optionally a new Postgres instance):
+   ```sh
+   node scripts/snowflake-setup.mjs --connection <connection> --warehouse <WH> [--create-instance]
+   ```
+2. Copy `app.example.yml` to `app.yml` and fill in the `<...>` values (`app.yml` is git-ignored).
+3. Deploy:
+   ```sh
+   snow app deploy -c <connection> --warehouse <WH>
+   ```
 
-- **Iceberg Tables**: Create tables with `USING iceberg` — data stored as Parquet on S3 with Iceberg metadata
-- **Execution Plans**: Compare DuckDB query pushdown behavior across different date ranges
-- **Hot + Archive Pattern**: Real-time sync from heap (hot) to Iceberg (archive) using pg_incremental + pg_cron
-- **Snowflake Integration**: Read the same Iceberg data from Snowflake — Zero ETL
-- **Getting Started Guide**: Step-by-step S3/IAM/Storage Integration setup with dynamic SQL generation
+Notes:
 
-## Architecture
+- The app keeps editor sessions, benchmark runs and DBA Lab recordings in memory, so it runs as exactly one instance on a managed compute pool.
+- Serverless App Runtime cannot connect to Snowflake Postgres yet ([limitations](https://docs.snowflake.com/en/developer-guide/snowflake-app-runtime/limitations)).
 
-- **Snowflake Native App**: Deployed as an Application Package with setup wizard (Streamlit)
-- **SPCS Container**: Flask Web UI with pgbench, SQL client, and monitoring tools
-- **Snowflake Postgres**: Connects to Snowflake's managed PostgreSQL service (also supports external PostgreSQL)
+## Layout
 
-This app works standalone as a Snowflake Native App. It also conforms to the **Gallery Compatible v3** specification, which means it can be managed by Blue App Gallery for automated compute pool lifecycle (start/stop via time-based leases) when deployed alongside the Gallery platform.
-
-## Source Code
-
-The full source code of this application is publicly available on GitHub. If you are building your own Snowflake Native App on Snowflake Postgres, feel free to use it as a reference for SPCS container deployment, Streamlit setup wizards, and PostgreSQL connectivity patterns.
-
-**Repository**: [github.com/BlueAppWorks/PostgresLearningStudio](https://github.com/BlueAppWorks/PostgresLearningStudio)
+| Path | What |
+|---|---|
+| `src/app/` | pages and API routes (Next.js App Router) |
+| `src/server/` | Postgres sessions, the benchmark engine, DBA Lab recorder |
+| `src/components/` | editor, ER diagram, charts |
+| `lessons/` | lesson packs (Markdown) |
+| `public/samples/insights/` | recorded DBA Lab samples (`node scripts/record-sample.mjs <id>`) |
+| `scripts/` | DB and Snowflake setup, lesson checker, server launcher |
+| `sql/admin/` | SQL run by the setup scripts |
+| `docker/` | local PostgreSQL |

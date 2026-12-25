@@ -1,0 +1,64 @@
+# Snowflake App Runtime manifest (app.yml version 2) — deploy with `snow app deploy` (Snowflake CLI 3.26+).
+# Copy to app.yml and fill in the <...> values (app.yml is git-ignored). Same structure as postgis-playground-on-snowflake.
+version: 2
+
+name: POSTGRES_LEARNING_STUDIO
+database: POSTGRES_LEARNING_STUDIO_APPS
+schema: PUBLIC
+query_warehouse: <WAREHOUSE>        # required by App Runtime; the app's own queries go to Postgres
+
+label: Postgres Learning Studio
+description: Learn how PostgreSQL works by watching it — schema diagrams, MVCC, sessions and locks, a pgbench-like benchmark.
+
+auto_resume: true
+auto_suspend_secs: 1800            # suspend after 30 minutes idle (keep this)
+
+# Managed compute pool (write-once: changing it means recreating the service).
+# Serverless was tried on 2026-11-27: its egress proxy passes HTTPS only, so the Postgres protocol cannot get
+# through the EAI, and binding the instance with `postgres_instances` needs the account parameter
+# ENABLE_APP_SERVICE_CNG_POSTGRES, which the account did not have. src/server/proxySocket.ts is kept for that case.
+compute_resource: MANAGED_COMPUTE_POOL
+# Editor sessions (BEGIN ... COMMIT across requests), benchmarks and DBA Lab recordings live in the server's
+# memory, so exactly one instance.
+min_instances: 1
+max_instances: 1
+
+# Egress to the Snowflake Postgres instance (5432) only.
+external_access_integrations:
+  - POSTGRES_LEARNING_STUDIO_EAI
+
+# /secrets/PG/username and /secrets/PG/password: the app role created by scripts/setup-db.mjs (pls_app).
+secrets:
+  - name: PG
+    secret: POSTGRES_LEARNING_STUDIO_ADMIN.CONFIG.PG_APP_CREDENTIALS
+
+# Non-secret settings only. The database is fixed here: the app has no way to connect anywhere else,
+# and it refuses to run learner SQL unless pls_meta.installation exists in this database.
+environment_variables:
+  - name: PGHOST
+    value: "<instance-host>.postgres.snowflake.app"
+  - name: PGDATABASE
+    value: "pls"
+  - name: NEXT_TELEMETRY_DISABLED
+    value: "1"
+  # To be confirmed on App Runtime: the request header that carries the signed-in user.
+  # - name: VIEWER_HEADER
+  #   value: "sf-context-current-user"
+
+install:
+  commands:
+    - [npm, ci, --include=dev]
+build:
+  commands:
+    - [npm, run, build]
+    - [rm, -rf, node_modules]
+run:
+  command: [node, scripts/serve.mjs]   # starts .next/standalone/server.js with PORT / HOSTNAME defaults
+
+ignore:
+  - node_modules
+  - .next
+  - .env*
+  - .git
+  - docker
+  - snowflake.log
